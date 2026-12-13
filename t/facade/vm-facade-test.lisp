@@ -3,7 +3,8 @@
 (describe-sequential "cl-cc-vm facade symbol identity"
   (it "matches facade exports to their reviewed feature packages"
       (let* ((snapshot-path (asdf:system-relative-pathname "cl-cc-vm" "t/export-surface.txt"))
-             (changelog-path (asdf:system-relative-pathname "cl-cc-vm" "CHANGELOG.md"))
+             (api-reference-path
+               (asdf:system-relative-pathname "cl-cc-vm" "docs/src/reference/api.org"))
              (rows
               (with-open-file (stream snapshot-path)
                 (let ((*read-eval* nil))
@@ -12,7 +13,10 @@
                     (unless (eq (read stream nil sentinel) sentinel)
                       (error "Export surface contains trailing S-expressions: ~S" snapshot-path))
                     rows))))
-             (changelog (uiop:read-file-string changelog-path))
+             ;; cl-nix-forge's feature-lint requires the export-surface
+             ;; reference itself to stay "CHANGELOG.md#unreleased"; the section
+             ;; it names lives in the API reference now that CHANGELOG.md is gone.
+             (api-reference (uiop:read-file-string api-reference-path))
              (facade (find-package "CL-CC/VM"))
              (expected-names (make-hash-table :test (function equal)))
              (mismatches nil)
@@ -55,8 +59,8 @@
                  (when (and (eq policy :add)
                             (not (and (stringp change-reference)
                                       (string= change-reference "CHANGELOG.md#unreleased")
-                                      (search "## Unreleased"
-                                              changelog
+                                      (search "* Unreleased"
+                                              api-reference
                                               :test (function char-equal))))
                             (push name mismatches))))
                 (:remove
@@ -70,8 +74,8 @@
                      (push name mismatches)))
                  (unless (and (stringp change-reference)
                               (string= change-reference "CHANGELOG.md#unreleased")
-                              (search "## Unreleased"
-                                      changelog
+                              (search "* Unreleased"
+                                      api-reference
                                       :test (function char-equal)))
                    (push name mismatches)))
                 (otherwise

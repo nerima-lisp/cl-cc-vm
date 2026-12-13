@@ -70,7 +70,7 @@
     # cl-regex-kit directly -- no hand-rolled matcher, no adapter layer.
     # cl-regex-kit has published no tag at all -- v0.2.0 exists only in a local
     # clone and was never pushed -- so a SHA on its default branch is the only
-    # immutable target available. CONFORMANCE.md names exactly this case.
+    # immutable target available. CONFORMANCE.org names exactly this case.
     # cl-parser-kit is its own tokenizer dependency and does have a tag.
     cl-regex-kit = {
       url = "github:nerima-lisp/cl-regex-kit/v2.2.0";
@@ -93,9 +93,15 @@
     };
 
     cl-nix-forge = {
-      url = "github:nerima-lisp/cl-nix-forge/v0.7.4";
+      url = "github:nerima-lisp/cl-nix-forge/v0.8.0";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.treefmt-nix.follows = "treefmt-nix";
+      inputs.orgsite.follows = "orgsite";
+    };
+
+    orgsite = {
+      url = "github:nerima-lisp/orgsite/v0.1.0";
+      inputs.nixpkgs.follows = "nixpkgs";
     };
 
     treefmt-nix = {
@@ -123,6 +129,7 @@
       cl-regex-kit,
       cl-parser-kit,
       cl-tty-kit,
+      orgsite,
       treefmt-nix,
       ...
     }:
@@ -164,6 +171,7 @@
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          cl = cl-nix-forge.lib.${system};
         in
         rec {
           cl-cc-vm = pkgs.sbcl.buildASDFSystem {
@@ -174,33 +182,16 @@
           };
           default = cl-cc-vm;
 
-          # Rendered documentation site (Material for MkDocs).
-          # Build fully offline: Material for MkDocs bundles all of its assets,
-          # so no network access is required inside the Nix sandbox. --strict
-          # promotes broken links and unlisted pages to build failures.
-          #
-          # Invoked from the repository root with --config-file docs/mkdocs.yml
-          # (not `cd docs`), so the config path in the build phase below matches
-          # the one a contributor types by hand.
-          docs = pkgs.stdenvNoCC.mkDerivation {
+          # Rendered documentation site, built by cl-nix-forge's
+          # `mkOrgsiteDocs`. `orgsite build` turns a broken link or a page
+          # missing from the nav into a build failure.
+          docs = cl.mkOrgsiteDocs {
+            root = ./docs;
+            orgsite = orgsite.packages.${system}.default;
             pname = "cl-cc-vm-docs";
             inherit version;
-            src = pkgs.lib.fileset.toSource {
-              root = ./.;
-              fileset = pkgs.lib.fileset.unions [
-                ./docs/mkdocs.yml
-                ./docs/src
-              ];
-            };
-            nativeBuildInputs = [ pkgs.python3Packages.mkdocs-material ];
-            buildPhase = ''
-              runHook preBuild
-              mkdocs build --strict --config-file docs/mkdocs.yml --site-dir "$out"
-              runHook postBuild
-            '';
-            dontInstall = true;
             meta = {
-              description = "Rendered MkDocs (Material) documentation for cl-cc-vm";
+              description = "Documentation for cl-cc-vm";
               homepage = "https://github.com/nerima-lisp/cl-cc-vm";
               license = pkgs.lib.licenses.mit;
             };
@@ -253,14 +244,13 @@
               [
                 ./src
                 ./t
-                ./docs/src/reference/glossary.md
+                ./docs/src/reference/glossary.org
                 ./cl-cc-vm.asd
               ]
               ++ builtins.filter builtins.pathExists [
                 ./nix/feature-dependencies.sexp
                 ./t/export-surface.txt
                 ./t/legacy-internal-refs.sexp
-                ./CHANGELOG.md
               ]
             );
           };
@@ -278,8 +268,8 @@
           feature-lint = cl-nix-forge.lib.${system}.mkFeatureLintCheck {
             src = builtins.toString featureCheckSource;
             featureDefinitions = "nix/feature-dependencies.sexp";
-            glossary = "docs/src/reference/glossary.md";
-            glossaryHeadingPrefix = "## ";
+            glossary = "docs/src/reference/glossary.org";
+            glossaryHeadingPrefix = "* ";
             exportSurface = "t/export-surface.txt";
             mode = "strict";
             legacyInternalRefs = "t/legacy-internal-refs.sexp";
@@ -317,8 +307,8 @@
           # turning the formatter into an enforced CI gate.
           formatting = treefmtEval.${system}.config.build.check self;
 
-          # `mkdocs build --strict` turns a broken link or a page missing from
-          # the nav into a build failure. Putting that build in `checks` is
+          # `orgsite build` turns a broken link or a page missing from the
+          # nav into a build failure. Putting that build in `checks` is
           # what keeps such a break inside a pull request instead of surfacing
           # as a failed post-merge Pages deploy, which is when docs.yml would
           # otherwise be the first thing to notice.
@@ -330,7 +320,7 @@
           # verification into a standing invariant CI enforces on every push,
           # matching the gate cl-process-kit and cl-log-kit already run.
           #
-          # README.md's own prose about *not* having an adapter layer
+          # README.org's own prose about *not* having an adapter layer
           # necessarily contains the word "adapter"; that is why this reads
           # source and test files only, not every tracked file.
           noForbiddenMarkers =
